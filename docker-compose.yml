@@ -1,0 +1,49 @@
+name: recetaria
+
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      RECETARIA_DATA_DIR: /data
+      RECETARIA_EDITOR_USER: ${RECETARIA_EDITOR_USER:-chef}
+      RECETARIA_EDITOR_PASSWORD: ${RECETARIA_EDITOR_PASSWORD:-chef1234}
+      RECETARIA_VIEWER_USER: ${RECETARIA_VIEWER_USER:-invitado}
+      RECETARIA_VIEWER_PASSWORD: ${RECETARIA_VIEWER_PASSWORD:-invitado1234}
+      RECETARIA_SEED_DEMO: ${RECETARIA_SEED_DEMO:-true}
+      RECETARIA_SESSION_DAYS: ${RECETARIA_SESSION_DAYS:-30}
+      RECETARIA_MAX_PHOTO_MB: ${RECETARIA_MAX_PHOTO_MB:-8}
+      RECETARIA_ALLOWED_HOSTS: ${RECETARIA_ALLOWED_HOSTS:-}
+      RECETARIA_LOGIN_MAX_ATTEMPTS: ${RECETARIA_LOGIN_MAX_ATTEMPTS:-10}
+      RECETARIA_LOGIN_WINDOW_MINUTES: ${RECETARIA_LOGIN_WINDOW_MINUTES:-15}
+      RECETARIA_CORS_ORIGINS: ${RECETARIA_CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+    volumes:
+      - recetaria_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${RECETARIA_BIND_ADDR:-127.0.0.1}:${RECETARIA_PORT:-8080}:80"
+
+volumes:
+  recetaria_data:
