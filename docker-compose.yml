@@ -43,7 +43,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${RECETARIA_BIND_ADDR:-127.0.0.1}:${RECETARIA_PORT:-8080}:80"
+      - "127.0.0.1:${RECETARIA_PORT:-8080}:80"
 
 volumes:
   recetaria_data:

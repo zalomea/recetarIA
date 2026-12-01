@@ -47,11 +47,11 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Abre <http://localhost:8080>.
+Abre <http://localhost:8080> (o el puerto que hayas puesto en `RECETARIA_PORT`).
 
-El puerto se publica solo en `127.0.0.1` por defecto. Si quieres probar desde otro
-dispositivo de tu red local, pon `RECETARIA_BIND_ADDR=0.0.0.0` en `.env`; no lo expongas
-así directamente a internet. Para publicarlo con HTTPS, consulta la sección siguiente.
+El puerto se publica solo en `127.0.0.1`. Para usar otro puerto, cambia
+`RECETARIA_PORT` en `.env` y ejecuta `docker compose up -d`. Tu nginx debe apuntar a
+`http://127.0.0.1:<puerto>`.
 
 Credenciales iniciales (solo se crean si la base de datos está vacía):
 
@@ -81,104 +81,39 @@ Los datos sobreviven a `docker compose down` porque viven en el volumen
 docker compose down -v   # irreversible
 ```
 
-## Publicar en internet con HTTPS
+## Puerto y proxy inverso
 
-RecetarIA no termina TLS por sí misma: está pensada para vivir detrás del proxy que ya
-tengas (Caddy, nginx, Traefik, etc.). El puerto web se publica por defecto solo en
-`127.0.0.1`, así que el proxy es el único punto de entrada.
+RecetarIA se publica solo en `127.0.0.1`, en el puerto que indiques en `.env`:
 
-### Lista de comprobación
+```env
+RECETARIA_PORT=8080
+```
 
-Antes de abrir el dominio:
+La web queda en `http://127.0.0.1:<puerto>`. Configura tu nginx existente para que
+apunte a esa dirección. Solo necesita enviar `Host`, `X-Forwarded-For` y
+`X-Forwarded-Proto`; RecetarIA ya interpreta esas cabeceras.
 
-1. Cambia `RECETARIA_EDITOR_PASSWORD` y `RECETARIA_VIEWER_PASSWORD` en `.env`
-   **antes del primer arranque**. Si la base de datos ya existe, cambia las contraseñas
-   desde **Usuarios**.
-2. Pon `RECETARIA_SEED_DEMO=false` antes del primer arranque si no quieres las recetas de
-   ejemplo. Si ya están cargadas, bórralas desde la interfaz.
+Si cambias `RECETARIA_PORT`, recrea el contenedor:
+
+```bash
+docker compose up -d
+```
+
+Antes de abrir el dominio, revisa lo que depende de la aplicación:
+
+1. Cambia `RECETARIA_EDITOR_PASSWORD` y `RECETARIA_VIEWER_PASSWORD` en `.env` **antes
+   del primer arranque**. Si la base de datos ya existe, cambia las contraseñas desde
+   **Usuarios**.
+2. Pon `RECETARIA_SEED_DEMO=false` antes del primer arranque si no quieres las recetas
+   de ejemplo. Si ya están cargadas, bórralas desde la interfaz.
 3. Fija tu dominio en `RECETARIA_ALLOWED_HOSTS`, por ejemplo:
    `RECETARIA_ALLOWED_HOSTS=recetas.example.com,localhost,127.0.0.1`.
-4. Deja `RECETARIA_BIND_ADDR=127.0.0.1`.
-5. Configura el proxy con TLS y pásale `Host`, `X-Forwarded-For` y
-   `X-Forwarded-Proto`.
-6. Ajusta el tamaño máximo de subida del proxy a **16 MB** o más (las fotos pueden
-   ocupar hasta 8 MB por defecto).
-7. Abre solo 80/443 en el cortafuegos. No publiques el 8080.
-8. Haz una copia de seguridad del volumen antes de actualizar.
+4. Deja que nginx permita subidas de **16 MB** o más (las fotos pueden ocupar hasta
+   8 MB por defecto).
+5. Haz una copia de seguridad del volumen antes de actualizar.
 
-### Ejemplo con Caddy
-
-```caddyfile
-recetas.example.com {
-    reverse_proxy 127.0.0.1:8080
-}
-```
-
-Caddy obtiene y renueva el certificado automáticamente y envía las cabeceras
-`X-Forwarded-*`.
-
-### Ejemplo con nginx
-
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name recetas.example.com;
-
-    ssl_certificate     /etc/letsencrypt/live/recetas.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/recetas.example.com/privkey.pem;
-
-    client_max_body_size 16m;
-
-    location / {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
-
-Añade el bloque de redirección de HTTP a HTTPS y renueva los certificados con Certbot o
-tu herramienta habitual. El `client_max_body_size` del proxy exterior también debe
-permitir las fotos.
-
-### Si el proxy es otro contenedor
-
-Conecta el proxy a la red de RecetarIA y apunta a `http://frontend:80`:
-
-```yaml
-services:
-  proxy:
-    # ...
-    networks:
-      - recetaria_default
-
-networks:
-  recetaria_default:
-    external: true
-```
-
-En ese caso no necesitas publicar el puerto 8080 en el host.
-
-La configuración de nginx confía en `X-Forwarded-For` cuando llega de redes privadas.
-Si tu proxy tiene una IP pública, añádela a `set_real_ip_from` en `frontend/nginx.conf`
-para que los límites de intentos usen la IP real del cliente.
-
-### Qué hace la aplicación por su cuenta
-
-- Limita los intentos fallidos de inicio de sesión: 10 por usuario+IP y 50 por IP cada
-  15 minutos (configurable).
-- Acepta solo los dominios indicados en `RECETARIA_ALLOWED_HOSTS`.
-- Añade cabeceras de seguridad: CSP, `X-Content-Type-Options`, `X-Frame-Options`,
-  `Referrer-Policy`, `Permissions-Policy` y HSTS cuando detecta HTTPS.
-- Marca las respuestas como `noindex` y las de autenticación como `no-store`.
-- Reconoce `X-Forwarded-Proto` para que la guía de agentes genere URLs `https`.
-- No expone el puerto del backend: solo nginx habla con FastAPI.
-
-Lo que sigue dependiendo de tu proxy: el certificado TLS, la redirección de HTTP a HTTPS,
-el cortafuegos y, si quieres, un límite de peticiones global.
+TLS, la redirección de HTTP a HTTPS, el cortafuegos y el límite de peticiones global
+siguen siendo responsabilidad de tu nginx.
 
 ## Configuración
 
@@ -187,8 +122,7 @@ por defecto.
 
 | Variable | Por defecto | Descripción |
 | --- | --- | --- |
-| `RECETARIA_BIND_ADDR` | `127.0.0.1` | Interfaz donde se publica el puerto web. |
-| `RECETARIA_PORT` | `8080` | Puerto de la interfaz web. |
+| `RECETARIA_PORT` | `8080` | Puerto en `127.0.0.1` donde se publica la web. |
 | `RECETARIA_EDITOR_USER` | `chef` | Usuario editor inicial. |
 | `RECETARIA_EDITOR_PASSWORD` | `chef1234` | Contraseña del editor inicial. |
 | `RECETARIA_VIEWER_USER` | `invitado` | Usuario de solo lectura inicial. |
