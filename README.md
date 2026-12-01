@@ -30,7 +30,7 @@ interfaz web usa esa misma API.
 | --- | --- |
 | Interfaz | React 19, TypeScript, Vite, React Router, CSS propio, lucide-react |
 | API | FastAPI, SQLAlchemy, Pydantic |
-| Base de datos | SQLite en un volumen Docker |
+| Base de datos | SQLite en `./data` (bind mount) |
 | Servidor web | nginx, que sirve React y hace proxy de `/api` y `/media` |
 | Despliegue | docker compose, dos servicios |
 
@@ -74,12 +74,16 @@ docker compose logs -f
 docker compose down
 ```
 
-Los datos sobreviven a `docker compose down` porque viven en el volumen
-`recetaria_data`. Para borrarlo todo, incluida la base de datos y las fotos:
+Los datos sobreviven a `docker compose down` porque viven en la carpeta `./data` del
+proyecto. Para borrarlo todo, incluida la base de datos y las fotos:
 
 ```bash
-docker compose down -v   # irreversible
+docker compose down
+rm -rf data/   # irreversible
 ```
+
+`docker compose down -v` ya no borra los datos: solo elimina volúmenes Docker, y
+RecetarIA usa un bind mount.
 
 ## Puerto y proxy inverso
 
@@ -110,7 +114,7 @@ Antes de abrir el dominio, revisa lo que depende de la aplicación:
    `RECETARIA_ALLOWED_HOSTS=recetas.example.com,localhost,127.0.0.1`.
 4. Deja que nginx permita subidas de **16 MB** o más (las fotos pueden ocupar hasta
    8 MB por defecto).
-5. Haz una copia de seguridad del volumen antes de actualizar.
+5. Haz una copia de seguridad de `./data` antes de actualizar.
 
 TLS, la redirección de HTTP a HTTPS, el cortafuegos y el límite de peticiones global
 siguen siendo responsabilidad de tu nginx.
@@ -294,23 +298,28 @@ npm run build
 
 ## Datos y copias de seguridad
 
-Dentro del contenedor, el backend guarda todo en `/data`:
+Dentro del contenedor, el backend guarda todo en `/data`. Esa ruta está montada desde
+la carpeta `./data` del proyecto:
 
 ```text
-/data/
+data/
 ├── recetaria.db     # SQLite
 └── media/           # fotos de las recetas
 ```
 
-El volumen Docker `recetaria_data` está montado en esa ruta. Para una copia de
-seguridad basta con archivar el volumen o copiar ambos elementos:
+Para una copia de seguridad basta con archivar esa carpeta:
 
 ```bash
-docker run --rm -v recetaria_recetaria_data:/data -v "$PWD":/backup alpine \
-  tar czf /backup/recetaria-backup.tar.gz -C /data .
+tar czf recetaria-backup.tar.gz data/
 ```
 
-Para restaurar, descomprime el archivo dentro del volumen con la aplicación parada.
+Para restaurar, para la aplicación y descomprime el archivo en la raíz del proyecto:
+
+```bash
+docker compose down
+tar xzf recetaria-backup.tar.gz
+docker compose up -d
+```
 
 ## Estructura del proyecto
 
@@ -320,6 +329,7 @@ Para restaurar, descomprime el archivo dentro del volumen con la aplicación par
 ├── docker-compose.yml       # Backend + frontend nginx
 ├── .env.example             # Variables de entorno
 ├── README.md
+├── data/                    # Base de datos y fotos (no versionado)
 ├── backend/
 │   ├── app/
 │   │   ├── main.py          # App FastAPI, CORS, media y guía de agentes
@@ -351,8 +361,8 @@ Para restaurar, descomprime el archivo dentro del volumen con la aplicación par
 RecetarIA está pensado para un grupo pequeño de 2 a 5 personas. No incluye registro
 público, recuperación de contraseñas por correo ni un servidor TLS propio: el HTTPS se
 termina en el proxy. El inicio de sesión tiene límite de intentos y las respuestas
-incluyen cabeceras de seguridad, pero sigue siendo recomendable mantener el puerto 8080
-escuchando solo en `127.0.0.1` y no exponerlo directamente.
+incluyen cabeceras de seguridad, pero sigue siendo recomendable mantener el puerto de
+RecetarIA escuchando solo en `127.0.0.1` y no exponerlo directamente.
 
 Las contraseñas nuevas deben tener al menos 8 caracteres y se guardan con PBKDF2-SHA256
 (600 000 iteraciones) y sal aleatoria; los hashes antiguos se actualizan al iniciar
@@ -360,7 +370,7 @@ sesión. Los tokens son opacos y se almacenan hasheados. Las sesiones web caduca
 días por defecto; las claves API no caducan y deben revocarse cuando dejen de usarse.
 
 Si publicas el recetario en internet, revisa la lista de comprobación anterior y mantén
-copias de seguridad periódicas del volumen.
+copias de seguridad periódicas de `./data`.
 
 ## Licencia
 

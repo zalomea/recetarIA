@@ -20,7 +20,7 @@ services:
       RECETARIA_LOGIN_WINDOW_MINUTES: ${RECETARIA_LOGIN_WINDOW_MINUTES:-15}
       RECETARIA_CORS_ORIGINS: ${RECETARIA_CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
     volumes:
-      - recetaria_data:/data
+      - ./data:/data
     healthcheck:
       test:
         [
@@ -44,6 +44,3 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${RECETARIA_PORT:-8080}:80"
-
-volumes:
-  recetaria_data:
