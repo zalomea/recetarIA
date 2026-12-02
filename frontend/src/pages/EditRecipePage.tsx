@@ -105,6 +105,7 @@ export function EditRecipePage() {
   }
 
   const isDraft = recipe.status === "borrador";
+  const isStructuredDraft = isDraft && recipe.ingredients.length > 0 && recipe.steps.length > 0;
 
   return (
     <div className="page-container form-page">
@@ -121,11 +122,19 @@ export function EditRecipePage() {
             <Pencil size={15} />
             {isDraft ? "Revisión de borrador" : "Edición"}
           </span>
-          <h1>{isDraft ? "Estructura la receta" : "Edita la receta"}</h1>
+          <h1>
+            {isStructuredDraft
+              ? "Revisa la receta"
+              : isDraft
+                ? "Estructura la receta"
+                : "Edita la receta"}
+          </h1>
           <p>
-            {isDraft
-              ? "Completa los campos usando el texto original como única fuente. No inventes datos."
-              : `Estás editando «${displayTitle(recipe.title, recipe.status)}». Los cambios serán visibles para todo el equipo.`}
+            {isStructuredDraft
+              ? "La receta está completa pero no publicada. Revisa los campos y publícala cuando quieras."
+              : isDraft
+                ? "Completa los campos usando el texto original como única fuente. No inventes datos."
+                : `Estás editando «${displayTitle(recipe.title, recipe.status)}». Los cambios serán visibles para todo el equipo.`}
           </p>
         </div>
         <span className={isDraft ? "badge badge-draft" : "badge badge-published"}>

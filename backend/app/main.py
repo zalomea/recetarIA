@@ -163,13 +163,21 @@ la cabecera `X-API-Key: TOKEN`. Las claves API no caducan; las sesiones web sí.
        }}
 
    Los valores nutricionales se refieren a una ración. La duración total se calcula
-   automáticamente con `prep_minutes + cook_minutes` salvo que envíes `total_minutes`.
+   automáticamente con `prep_minutes + cook_minutes`; si no indicas ninguno de los dos,
+   se suma la duración de los pasos. Puedes enviar `total_minutes` para fijarla a mano.
 
 4. Publica la receta cuando esté completa:
 
        POST {base}/api/recipes/ID/publish
 
    Una receta no se puede publicar sin título, al menos un ingrediente y al menos un paso.
+
+5. Si necesitas retirar una receta publicada sin eliminarla, vuelve a borrador:
+
+       POST {base}/api/recipes/ID/unpublish
+
+   Dejará de ser visible para los perfiles de visualización y podrá publicarse de nuevo
+   cuando se revise.
 
 También puedes crear un borrador con texto libre:
 

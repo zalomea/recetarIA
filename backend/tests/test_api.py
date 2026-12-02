@@ -184,6 +184,111 @@ def test_cannot_publish_without_structure(client: TestClient):
     assert "ingrediente" in response.json()["detail"]
 
 
+def test_total_minutes_uses_steps_without_prep_or_cook(client: TestClient):
+    token = login(client)
+    created = client.post(
+        "/api/recipes",
+        headers=headers(token),
+        json={
+            "title": "Receta cronometrada",
+            "ingredients": [{"name": "Tomate"}],
+            "steps": [
+                {"text": "Cortar.", "duration_minutes": 5},
+                {"text": "Cocinar.", "duration_minutes": 15},
+                {"text": "Servir."},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["prep_minutes"] is None
+    assert body["cook_minutes"] is None
+    assert body["total_minutes"] == 20
+
+    manual = client.put(
+        f"/api/recipes/{body['id']}",
+        headers=headers(token),
+        json={"total_minutes": 45},
+    )
+    assert manual.status_code == 200, manual.text
+    assert manual.json()["total_minutes"] == 45
+
+    # Un total nulo vuelve a pedir el cálculo automático.
+    automatic = client.put(
+        f"/api/recipes/{body['id']}",
+        headers=headers(token),
+        json={"total_minutes": None},
+    )
+    assert automatic.status_code == 200, automatic.text
+    assert automatic.json()["total_minutes"] == 20
+
+    # Al cambiar los pasos, el total automático se recalcula.
+    updated_steps = client.put(
+        f"/api/recipes/{body['id']}",
+        headers=headers(token),
+        json={"steps": [{"text": "Cocinar.", "duration_minutes": 30}]},
+    )
+    assert updated_steps.status_code == 200, updated_steps.text
+    assert updated_steps.json()["total_minutes"] == 30
+
+    # Preparación y cocción mandan sobre la suma de los pasos.
+    with_prep = client.put(
+        f"/api/recipes/{body['id']}",
+        headers=headers(token),
+        json={"prep_minutes": 10, "cook_minutes": 5},
+    )
+    assert with_prep.status_code == 200, with_prep.text
+    assert with_prep.json()["total_minutes"] == 15
+
+
+def test_unpublish_returns_recipe_to_draft(client: TestClient):
+    token = login(client)
+    draft = create_draft(client, token)
+    client.put(
+        f"/api/recipes/{draft['id']}",
+        headers=headers(token),
+        json={
+            "ingredients": [{"name": "Tomate"}],
+            "steps": [{"text": "Cocinar."}],
+        },
+    )
+    published = client.post(f"/api/recipes/{draft['id']}/publish", headers=headers(token))
+    assert published.status_code == 200, published.text
+    assert published.json()["published_at"]
+
+    unpublish = client.post(f"/api/recipes/{draft['id']}/unpublish", headers=headers(token))
+    assert unpublish.status_code == 200, unpublish.text
+    body = unpublish.json()
+    assert body["status"] == "borrador"
+    assert body["published_at"] is None
+
+    viewer_token = login(client, "invitado", "invitado1234")
+    assert (
+        client.get(f"/api/recipes/{draft['id']}", headers=headers(viewer_token)).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/recipes/{draft['id']}/unpublish", headers=headers(viewer_token)
+        ).status_code
+        == 403
+    )
+
+    republish = client.post(f"/api/recipes/{draft['id']}/publish", headers=headers(token))
+    assert republish.status_code == 200, republish.text
+    assert republish.json()["status"] == "publicada"
+    assert republish.json()["published_at"] is not None
+
+    via_update = client.put(
+        f"/api/recipes/{draft['id']}",
+        headers=headers(token),
+        json={"status": "borrador"},
+    )
+    assert via_update.status_code == 200, via_update.text
+    assert via_update.json()["status"] == "borrador"
+    assert via_update.json()["published_at"] is None
+
+
 def test_viewer_permissions_and_favorites(client: TestClient):
     editor_token = login(client)
     viewer_token = login(client, "invitado", "invitado1234")

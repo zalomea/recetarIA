@@ -217,10 +217,17 @@ curl -s -X PUT "$API/recipes/ID" \
 
 # 4. Publicar cuando esté completa
 curl -s -X POST "$API/recipes/ID/publish" -H "Authorization: Bearer $TOKEN"
+
+# 5. Si hace falta retirarla, vuelve a borrador sin eliminarla
+curl -s -X POST "$API/recipes/ID/unpublish" -H "Authorization: Bearer $TOKEN"
 ```
 
 Regla de oro: **no inventar** ingredientes, cantidades, pasos, tiempos ni valores
 nutricionales. Si un dato no está en el texto, se deja vacío.
+
+El tiempo total se calcula sumando preparación + cocción. Si no indicas ninguno de los
+dos, se usa la suma de la duración de los pasos; puedes fijarlo a mano con
+`total_minutes`.
 
 ### Endpoints principales
 
@@ -237,6 +244,7 @@ nutricionales. Si un dato no está en el texto, se deja vacío.
 | `POST` | `/recipes` | Crear borrador o receta completa. |
 | `PUT` | `/recipes/{id}` | Editar una receta. |
 | `POST` | `/recipes/{id}/publish` | Publicar un borrador. |
+| `POST` | `/recipes/{id}/unpublish` | Volver a borrador una receta publicada. |
 | `DELETE` | `/recipes/{id}` | Eliminar una receta. |
 | `POST/DELETE` | `/recipes/{id}/photo` | Subir o quitar la foto. |
 | `POST/DELETE` | `/recipes/{id}/favorite` | Añadir o quitar de favoritos. |

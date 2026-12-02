@@ -17,6 +17,7 @@ from ..serializers import to_detail, to_summary
 from ..services import (
     apply_recipe_data,
     delete_local_photo,
+    ensure_total_minutes,
     refresh_blobs,
     validate_recipe,
 )
@@ -280,6 +281,8 @@ def update_recipe(
     apply_recipe_data(recipe, data, partial=True)
     if requested_status in {"borrador", "publicada"}:
         recipe.status = requested_status
+    if requested_status == "borrador":
+        recipe.published_at = None
 
     if recipe.status == "publicada" and not recipe.published_at:
         recipe.published_at = utcnow_iso()
@@ -299,9 +302,25 @@ def update_recipe(
 def publish_recipe(recipe_id: int, db: DbSession, user: EditorUser) -> RecipeOut:
     recipe = _editable_recipe(db, recipe_id)
     recipe.status = "publicada"
+    ensure_total_minutes(recipe)
     validate_recipe(recipe)
     if not recipe.published_at:
         recipe.published_at = utcnow_iso()
+    recipe.updated_at = utcnow_iso()
+    db.commit()
+    db.refresh(recipe)
+    return _detail(db, recipe, user)
+
+
+@router.post(
+    "/{recipe_id}/unpublish",
+    response_model=RecipeOut,
+    summary="Volver a borrador una receta publicada",
+)
+def unpublish_recipe(recipe_id: int, db: DbSession, user: EditorUser) -> RecipeOut:
+    recipe = _editable_recipe(db, recipe_id)
+    recipe.status = "borrador"
+    recipe.published_at = None
     recipe.updated_at = utcnow_iso()
     db.commit()
     db.refresh(recipe)

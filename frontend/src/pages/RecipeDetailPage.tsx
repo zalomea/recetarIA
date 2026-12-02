@@ -13,6 +13,7 @@ import {
   Printer,
   Star,
   Trash2,
+  Undo2,
   Users,
   UtensilsCrossed,
   Wrench,
@@ -53,6 +54,7 @@ export function RecipeDetailPage() {
   const [rawOpen, setRawOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -104,6 +106,21 @@ export function RecipeDetailPage() {
       toast.success("Receta publicada. Ya es visible para todo el equipo.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo publicar la receta.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUnpublish = async () => {
+    if (!recipe) return;
+    setBusy(true);
+    try {
+      const updated = await api.unpublishRecipe(recipe.id);
+      setRecipe(updated);
+      setUnpublishOpen(false);
+      toast.success("La receta vuelve a ser un borrador. Solo el equipo editor puede verla.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo volver a borrador.");
     } finally {
       setBusy(false);
     }
@@ -169,6 +186,7 @@ export function RecipeDetailPage() {
   const hasSteps = recipe.steps.length > 0;
   const hasIngredients = recipe.ingredients.length > 0;
   const isDraft = recipe.status === "borrador";
+  const isStructuredDraft = isDraft && hasIngredients && hasSteps;
 
   return (
     <div className="page-container detail-page">
@@ -208,6 +226,16 @@ export function RecipeDetailPage() {
               Publicar
             </button>
           )}
+          {isEditor && !isDraft && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setUnpublishOpen(true)}
+            >
+              <Undo2 size={16} />
+              Volver a borrador
+            </button>
+          )}
           {isEditor && (
             <button
               type="button"
@@ -227,10 +255,13 @@ export function RecipeDetailPage() {
             <FileText size={21} />
           </span>
           <div className="draft-callout-copy">
-            <strong>Borrador pendiente de estructurar</strong>
+            <strong>
+              {isStructuredDraft ? "Borrador sin publicar" : "Borrador pendiente de estructurar"}
+            </strong>
             <p>
-              Revisa el texto original y completa los campos sin inventar ingredientes ni
-              pasos. Solo el equipo editor puede verlo.
+              {isStructuredDraft
+                ? "Esta receta solo es visible para el equipo editor. Revísala y publícala cuando esté lista."
+                : "Revisa el texto original y completa los campos sin inventar ingredientes ni pasos. Solo el equipo editor puede verlo."}
             </p>
           </div>
           <div className="draft-callout-actions">
@@ -245,7 +276,7 @@ export function RecipeDetailPage() {
             )}
             <Link to={`/recetas/${recipe.id}/editar`} className="btn btn-secondary btn-sm">
               <Pencil size={15} />
-              Estructurar receta
+              {isStructuredDraft ? "Revisar receta" : "Estructurar receta"}
             </Link>
           </div>
         </div>
@@ -459,9 +490,7 @@ export function RecipeDetailPage() {
                     ) : null,
                   )}
                 </div>
-                <p className="muted-small">
-                  Valores orientativos{recipe.servings ? ` para ${recipe.servings} raciones` : ""}.
-                </p>
+                <p className="muted-small">Valores orientativos por ración.</p>
               </>
             ) : (
               <p className="nutrition-empty">Esta receta todavía no tiene datos nutricionales.</p>
@@ -510,10 +539,6 @@ export function RecipeDetailPage() {
             </header>
             <dl>
               <div>
-                <dt>Creada por</dt>
-                <dd>{recipe.creator || "Equipo"}</dd>
-              </div>
-              <div>
                 <dt>Creada</dt>
                 <dd>{formatDate(recipe.created_at)}</dd>
               </div>
@@ -558,6 +583,16 @@ export function RecipeDetailPage() {
         busy={busy}
         onConfirm={() => void handlePublish()}
         onClose={() => setPublishOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={unpublishOpen}
+        title="Volver a borrador"
+        message="La receta dejará de ser visible para los perfiles de visualización. Podrás publicarla de nuevo cuando quieras."
+        confirmLabel="Volver a borrador"
+        busy={busy}
+        onConfirm={() => void handleUnpublish()}
+        onClose={() => setUnpublishOpen(false)}
       />
 
       <ConfirmDialog

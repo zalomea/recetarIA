@@ -109,6 +109,17 @@ function stepRows(recipe?: Recipe): StepRow[] {
   return rows.length > 0 ? rows : [blankStep()];
 }
 
+function autoTotal(recipe?: Recipe): number | null {
+  if (!recipe) return null;
+  if (recipe.prep_minutes != null || recipe.cook_minutes != null) {
+    return (recipe.prep_minutes ?? 0) + (recipe.cook_minutes ?? 0);
+  }
+  const durations = recipe.steps
+    .map((step) => step.duration_minutes)
+    .filter((value): value is number => value != null);
+  return durations.length > 0 ? durations.reduce((sum, value) => sum + value, 0) : null;
+}
+
 function initialState(recipe?: Recipe): FormState {
   return {
     title: recipe?.title ?? "",
@@ -117,7 +128,10 @@ function initialState(recipe?: Recipe): FormState {
     servings: recipe?.servings != null ? String(recipe.servings) : "",
     prep: recipe?.prep_minutes != null ? String(recipe.prep_minutes) : "",
     cook: recipe?.cook_minutes != null ? String(recipe.cook_minutes) : "",
-    total: recipe?.total_minutes != null ? String(recipe.total_minutes) : "",
+    total:
+      recipe?.total_minutes != null && recipe.total_minutes !== autoTotal(recipe)
+        ? String(recipe.total_minutes)
+        : "",
     difficulty: recipe?.difficulty ?? "",
     tags: (recipe?.tags ?? []).join(", "),
     tools: (recipe?.tools ?? []).join(", "),
@@ -167,10 +181,14 @@ export function RecipeForm({ recipe, saving, onSubmit, onPhotoUpdated }: RecipeF
   const isDraft = !recipe || recipe.status === "borrador";
   const isEditingDraft = recipe?.status === "borrador" && Boolean(recipe.raw_text);
   const photoSource = pendingPhoto ? photoPreview : photoUrl;
-  const computedTotal =
-    (intOrNull(form.prep) ?? 0) + (intOrNull(form.cook) ?? 0) > 0
-      ? (intOrNull(form.prep) ?? 0) + (intOrNull(form.cook) ?? 0)
-      : null;
+  const prep = intOrNull(form.prep);
+  const cook = intOrNull(form.cook);
+  const stepDurations = form.steps
+    .map((row) => intOrNull(row.duration))
+    .filter((value): value is number => value != null);
+  const stepsTotal =
+    stepDurations.length > 0 ? stepDurations.reduce((sum, value) => sum + value, 0) : null;
+  const computedTotal = prep != null || cook != null ? (prep ?? 0) + (cook ?? 0) : stepsTotal;
 
   function updateField<K extends keyof FormState>(field: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -505,7 +523,10 @@ export function RecipeForm({ recipe, saving, onSubmit, onPhotoUpdated }: RecipeF
               onChange={(event) => updateField("total", event.target.value)}
               placeholder={computedTotal != null ? String(computedTotal) : "Automático"}
             />
-            <small>Si lo dejas vacío, se suma preparación + cocción.</small>
+            <small>
+              Si lo dejas vacío, se usa preparación + cocción o, si no hay tiempos, la suma de
+              los pasos.
+            </small>
           </label>
 
           <label className="field">

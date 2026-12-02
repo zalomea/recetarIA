@@ -178,6 +178,10 @@ export const api = {
     return request<Recipe>(`/recipes/${id}/publish`, { method: "POST" });
   },
 
+  unpublishRecipe(id: number | string): Promise<Recipe> {
+    return request<Recipe>(`/recipes/${id}/unpublish`, { method: "POST" });
+  },
+
   deleteRecipe(id: number | string): Promise<void> {
     return request<void>(`/recipes/${id}`, { method: "DELETE" });
   },

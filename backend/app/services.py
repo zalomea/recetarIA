@@ -9,8 +9,31 @@ from .models import Recipe
 from .search import build_recipe_blobs
 
 
+def steps_total_minutes(steps: list | None) -> int | None:
+    """Suma las duraciones de los pasos cuando al menos una está indicada."""
+    durations = [
+        step["duration_minutes"]
+        for step in (steps or [])
+        if isinstance(step, dict) and isinstance(step.get("duration_minutes"), int)
+    ]
+    return sum(durations) if durations else None
+
+
+def ensure_total_minutes(recipe: Recipe) -> None:
+    """Completa el total cuando falta, usando preparación + cocción o los pasos."""
+    if recipe.total_minutes is not None:
+        return
+    if recipe.prep_minutes is not None or recipe.cook_minutes is not None:
+        recipe.total_minutes = (recipe.prep_minutes or 0) + (recipe.cook_minutes or 0)
+    else:
+        recipe.total_minutes = steps_total_minutes(recipe.steps)
+
+
 def apply_recipe_data(recipe: Recipe, data: dict, *, partial: bool) -> None:
     """Copia los campos recibidos sobre la receta, sin inventar contenido."""
+    previous_total = recipe.total_minutes
+    previous_steps_total = steps_total_minutes(recipe.steps)
+
     if "title" in data:
         recipe.title = (data.get("title") or "").strip()
 
@@ -59,13 +82,23 @@ def apply_recipe_data(recipe: Recipe, data: dict, *, partial: bool) -> None:
 
     if "total_minutes" in data and data.get("total_minutes") is not None:
         recipe.total_minutes = data["total_minutes"]
-    elif (not partial) or "prep_minutes" in data or "cook_minutes" in data:
-        prep = data.get("prep_minutes", recipe.prep_minutes)
-        cook = data.get("cook_minutes", recipe.cook_minutes)
-        if prep is None and cook is None:
-            recipe.total_minutes = None
-        else:
+    elif (
+        not partial
+        or "total_minutes" in data
+        or "prep_minutes" in data
+        or "cook_minutes" in data
+    ):
+        prep = recipe.prep_minutes
+        cook = recipe.cook_minutes
+        if prep is not None or cook is not None:
             recipe.total_minutes = (prep or 0) + (cook or 0)
+        else:
+            recipe.total_minutes = steps_total_minutes(recipe.steps)
+    elif "steps" in data and recipe.prep_minutes is None and recipe.cook_minutes is None:
+        # Sin tiempos de preparación ni cocción, el total sale de los pasos.
+        # Solo se recalcula si el total anterior era automático (o no existía).
+        if previous_total is None or previous_total == previous_steps_total:
+            recipe.total_minutes = steps_total_minutes(recipe.steps)
 
 
 def refresh_blobs(recipe: Recipe) -> None:
